@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Big Mac Index Widget — demo</title>
+	<link rel="stylesheet" href="big-mac-index-widget.css">
+	<style>
+		body { margin: 0; padding: 24px; background: #f3f4f6; font-family: -apple-system, Segoe UI, Roboto, sans-serif; }
+		.page { max-width: 760px; margin: 0 auto; background: #fff; padding: 24px; border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+		.note { max-width: 760px; margin: 0 auto 16px; color: #6b7280; font-size: 14px; }
+	</style>
+</head>
+<body>
+	<p class="note">
+		Standalone preview of the widget. In WordPress you only paste the shortcode
+		<code>[big_mac_index]</code>; everything below is rendered by the same CSS/JS.
+		Resize the window below 640px to see the mobile card layout.
+	</p>
+	<div class="page">
+		<!-- This is exactly what the WordPress shortcode outputs -->
+		<div class="bmi-widget"
+			data-src="https://raw.githubusercontent.com/lazygunman/big-mac-data/master/output-data/big-mac-full-index.csv"
+			data-currency="USD"
+			data-title="The Big Mac Index"
+			data-rows="0">
+			<div class="bmi-loading">Loading Big Mac Index…</div>
+		</div>
+	</div>
+	<script src="big-mac-index-widget.js"></script>
+</body>
+</html>
