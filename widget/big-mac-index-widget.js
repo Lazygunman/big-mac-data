@@ -8,11 +8,11 @@
 	"use strict";
 
 	var CURRENCIES = {
-		USD: { label: "US dollar", symbol: "$" },
-		EUR: { label: "euro", symbol: "€" },
-		GBP: { label: "British pound", symbol: "£" },
-		JPY: { label: "Japanese yen", symbol: "¥" },
-		CNY: { label: "Chinese yuan", symbol: "¥" }
+		USD: { label: "US dollar", symbol: "$", country: "the US" },
+		EUR: { label: "euro", symbol: "€", country: "the Eurozone" },
+		GBP: { label: "British pound", symbol: "£", country: "the UK" },
+		JPY: { label: "Japanese yen", symbol: "¥", country: "Japan" },
+		CNY: { label: "Chinese yuan", symbol: "¥", country: "China" }
 	};
 
 	/* ---- CSV parsing (handles quoted fields and embedded commas/quotes) ---- */
@@ -79,6 +79,14 @@
 		var p = n * 100;
 		return (p > 0 ? "+" : "") + p.toFixed(1) + "%";
 	}
+	// Plain-English version of the index: "48% more expensive" / "32% cheaper".
+	function fmtCompare(value) {
+		var n = parseFloat(value);
+		if (!isFinite(n)) return "—";
+		var p = Math.round(n * 100);
+		if (p === 0) return "Same price";
+		return Math.abs(p) + "% " + (p > 0 ? "more expensive" : "cheaper");
+	}
 	function flagFor(iso2) {
 		if (!iso2 || iso2.length !== 2) return "";
 		var cp = iso2.toUpperCase().split("").map(function (ch) {
@@ -124,6 +132,7 @@
 			prettyDate = isNaN(d) ? latest
 				: d.toLocaleDateString(undefined, { year: "numeric", month: "long" });
 		}
+		var latestYear = latest ? latest.slice(0, 4) : "";
 
 		el.classList.add("bmi-auto-dark");
 		el.innerHTML = "";
@@ -134,11 +143,142 @@
 		head.innerHTML =
 			(title ? '<h2 class="bmi-title"></h2>' : "") +
 			'<p class="bmi-sub"></p>';
-		if (title) head.querySelector(".bmi-title").textContent = title;
+		if (title) {
+			// Append the data year (e.g. "… 2026") unless the title already has it.
+			var displayTitle = (latestYear && title.indexOf(latestYear) === -1)
+				? title + " " + latestYear : title;
+			head.querySelector(".bmi-title").textContent = displayTitle;
+		}
 		head.querySelector(".bmi-sub").textContent =
 			(prettyDate ? "Updated " + prettyDate + " • " : "") +
-			rows.length + " countries • valuation vs the " + CURRENCIES[baseCur].label;
+			rows.length + " countries • how Big Mac prices compare with " + CURRENCIES[baseCur].country;
 		el.appendChild(head);
+
+		// Summary stat cards: world average, most and least expensive country.
+		var stats = document.createElement("div");
+		stats.className = "bmi-stats";
+		el.appendChild(stats);
+
+		function flagName(iso, name) {
+			var f = flagFor(ISO3TO2[iso]);
+			return (f ? '<span class="bmi-flag" aria-hidden="true">' + f + "</span> " : "") + name;
+		}
+		function renderStats(cur) {
+			var prices = [], hi = null, lo = null, vals = [];
+			rows.forEach(function (r) {
+				var p = parseFloat(r.dollar_price);
+				if (isFinite(p)) {
+					prices.push(p);
+					if (!hi || p > hi.p) hi = { p: p, name: r.name, iso: r.iso_a3 };
+					if (!lo || p < lo.p) lo = { p: p, name: r.name, iso: r.iso_a3 };
+				}
+				var v = parseFloat(pickRaw(r, cur));
+				if (isFinite(v)) vals.push(v);
+			});
+			if (!prices.length) { stats.innerHTML = ""; return; }
+			var avg = prices.reduce(function (a, b) { return a + b; }, 0) / prices.length;
+			var avgVal = vals.length
+				? Math.round((vals.reduce(function (a, b) { return a + b; }, 0) / vals.length) * 100) : 0;
+			var country = CURRENCIES[cur].country;
+			var avgSub = avgVal === 0
+				? "about the same as " + country + " on average"
+				: Math.abs(avgVal) + "% " + (avgVal > 0 ? "more expensive" : "cheaper") +
+					" than " + country + " on average";
+			function card(cls, top, value, sub, label) {
+				return '<div class="bmi-stat ' + cls + '">' +
+					'<div class="bmi-stat-top">' + top + "</div>" +
+					'<div class="bmi-stat-value">' + value + "</div>" +
+					(sub ? '<div class="bmi-stat-sub">' + sub + "</div>" : "") +
+					'<div class="bmi-stat-label">' + label + "</div>" +
+				"</div>";
+			}
+			stats.innerHTML =
+				card("bmi-stat--world", "World", fmtUSD(avg), avgSub, "Global average") +
+				card("bmi-stat--high", flagName(hi.iso, hi.name), fmtUSD(hi.p), "", "Highest") +
+				card("bmi-stat--low", flagName(lo.iso, lo.name), fmtUSD(lo.p), "", "Lowest");
+		}
+		renderStats(baseCur);
+
+		// World map (choropleth): colours each country by its Big Mac price (USD)
+		// with a hover card. Renders only if the bundled jsVectorMap library loaded.
+		if (window.jsVectorMap) {
+			var mapWrap = document.createElement("div");
+			mapWrap.className = "bmi-map";
+			var mapCanvas = document.createElement("div");
+			mapCanvas.className = "bmi-map-canvas";
+			mapWrap.appendChild(mapCanvas);
+			var legend = document.createElement("div");
+			legend.className = "bmi-legend";
+			mapWrap.appendChild(legend);
+			el.appendChild(mapWrap);
+
+			// iso2 -> row lookup + price range for the colour scale.
+			var byIso2 = {}, mapPrices = [];
+			rows.forEach(function (r) {
+				var iso2 = ISO3TO2[r.iso_a3];
+				var p = parseFloat(r.dollar_price);
+				if (iso2 && isFinite(p)) { byIso2[iso2] = r; mapPrices.push(p); }
+			});
+			var pMin = Math.min.apply(null, mapPrices);
+			var pMax = Math.max.apply(null, mapPrices);
+
+			// Soft pastel green -> amber -> red scale (cheap -> expensive).
+			function lerp(a, b, t) { return Math.round(a + (b - a) * t); }
+			function scaleColor(p) {
+				var t = pMax > pMin ? (p - pMin) / (pMax - pMin) : 0.5;
+				var stops = [[183, 224, 160], [247, 233, 162], [240, 168, 160]];
+				var seg = t <= 0.5 ? 0 : 1;
+				var lt = t <= 0.5 ? t / 0.5 : (t - 0.5) / 0.5;
+				var c0 = stops[seg], c1 = stops[seg + 1];
+				return "rgb(" + lerp(c0[0], c1[0], lt) + "," +
+					lerp(c0[1], c1[1], lt) + "," + lerp(c0[2], c1[2], lt) + ")";
+			}
+			var colorValues = {};
+			Object.keys(byIso2).forEach(function (iso2) {
+				colorValues[iso2] = scaleColor(parseFloat(byIso2[iso2].dollar_price));
+			});
+
+			function mapTooltip(code) {
+				var r = byIso2[code];
+				if (!r) return "";
+				var flag = flagFor(code);
+				var cmp = fmtCompare(pickRaw(r, state.cur));
+				var cmpTxt = cmp === "Same price"
+					? "about the same as " + CURRENCIES[state.cur].country
+					: cmp + " than " + CURRENCIES[state.cur].country;
+				return '<div class="bmi-maptip-name">' +
+						(flag ? '<span class="bmi-flag">' + flag + "</span> " : "") + r.name + "</div>" +
+					'<div class="bmi-maptip-price">' + fmtUSD(parseFloat(r.dollar_price)) + "</div>" +
+					'<div class="bmi-maptip-cmp">' + cmpTxt + "</div>";
+			}
+
+			try {
+				new window.jsVectorMap({
+					selector: mapCanvas,
+					map: "world_merc",
+					zoomButtons: true,
+					zoomOnScroll: false,
+					backgroundColor: "transparent",
+					regionStyle: {
+						initial: { fill: "#e8eaed", stroke: "#ffffff", strokeWidth: 0.4 },
+						hover: { fillOpacity: 0.85 }
+					},
+					series: { regions: [{ attribute: "fill", attributes: colorValues }] },
+					onRegionTooltipShow: function (event, tooltip, code) {
+						var html = mapTooltip(code);
+						if (html) tooltip.text(html, true);
+						else tooltip.text("No data", false);
+					}
+				});
+			} catch (e) { mapWrap.style.display = "none"; }
+
+			legend.innerHTML =
+				'<span class="bmi-legend-cap">Cheaper</span>' +
+				'<span class="bmi-legend-min">' + fmtUSD(pMin) + "</span>" +
+				'<span class="bmi-legend-bar"></span>' +
+				'<span class="bmi-legend-max">' + fmtUSD(pMax) + "</span>" +
+				'<span class="bmi-legend-cap">Pricier</span>';
+		}
 
 		// Controls
 		var controls = document.createElement("div");
@@ -163,8 +303,8 @@
 		[
 			["price-desc", "Most expensive"],
 			["price-asc", "Cheapest"],
-			["val-desc", "Most overvalued"],
-			["val-asc", "Most undervalued"],
+			["val-desc", "Most overpriced"],
+			["val-asc", "Best value"],
 			["name-asc", "Country A–Z"]
 		].forEach(function (opt) {
 			var o = document.createElement("option");
@@ -185,7 +325,7 @@
 			{ key: "rank", label: "#", sortable: false },
 			{ key: "name", label: "Country", type: "str" },
 			{ key: "dollar", label: "Price (USD)", type: "num" },
-			{ key: "val", label: "Valuation", type: "num" }
+			{ key: "val", label: "Compared with the US", type: "num" }
 		];
 		var thead = document.createElement("thead");
 		var htr = document.createElement("tr");
@@ -209,12 +349,24 @@
 		// Footer
 		var foot = document.createElement("p");
 		foot.className = "bmi-foot";
-		foot.innerHTML = 'Positive = local currency overvalued vs the ' +
-			CURRENCIES[baseCur].label + '; negative = undervalued. ' +
+		foot.innerHTML = 'Each figure is how much a Big Mac costs there compared with ' +
+			CURRENCIES[baseCur].country + ', using market exchange rates — "more expensive" ' +
+			'means it costs more than back home, "cheaper" means less. ' +
 			'Source: <a href="https://github.com/TheEconomist/big-mac-data" rel="noopener" target="_blank">The Economist Big Mac index</a>.';
 		el.appendChild(foot);
 
 		var state = { sort: "dollar", dir: -1, q: "", cur: baseCur };
+
+		// The "val" column compares each Big Mac price with the base country's, so
+		// label it in plain language and track whichever country the dropdown picks.
+		function setValHeader() {
+			var th = htr.querySelector('th[data-key="val"]');
+			if (th) {
+				th.innerHTML = "Compared with " + CURRENCIES[state.cur].country +
+					' <span class="bmi-arrow"></span>';
+			}
+		}
+		setValHeader();
 
 		function computed() {
 			return rows.map(function (r) {
@@ -280,11 +432,11 @@
 				tr.appendChild(tdPrice);
 
 				var tdVal = document.createElement("td");
-				tdVal.setAttribute("data-label", "vs " + state.cur);
+				tdVal.setAttribute("data-label", "Compared with " + CURRENCIES[state.cur].country);
 				var cls = isNaN(d.val) ? "zero" : (Math.abs(d.val) < 0.0005 ? "zero" : (d.val > 0 ? "over" : "under"));
 				var span = document.createElement("span");
 				span.className = "bmi-val " + cls;
-				span.textContent = fmtPct(d.val);
+				span.textContent = fmtCompare(d.val);
 				tdVal.appendChild(span);
 				tr.appendChild(tdVal);
 
@@ -313,9 +465,12 @@
 			state.cur = curSel.value;
 			head.querySelector(".bmi-sub").textContent =
 				(prettyDate ? "Updated " + prettyDate + " • " : "") +
-				rows.length + " countries • valuation vs the " + CURRENCIES[state.cur].label;
-			foot.innerHTML = 'Positive = local currency overvalued vs the ' +
-				CURRENCIES[state.cur].label + '; negative = undervalued. ' +
+				rows.length + " countries • how Big Mac prices compare with " + CURRENCIES[state.cur].country;
+			setValHeader();
+			renderStats(state.cur);
+			foot.innerHTML = 'Each figure is how much a Big Mac costs there compared with ' +
+				CURRENCIES[state.cur].country + ', using market exchange rates — "more expensive" ' +
+				'means it costs more than back home, "cheaper" means less. ' +
 				'Source: <a href="https://github.com/TheEconomist/big-mac-data" rel="noopener" target="_blank">The Economist Big Mac index</a>.';
 			render();
 		});

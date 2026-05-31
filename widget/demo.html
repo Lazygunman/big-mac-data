@@ -4,6 +4,7 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>Big Mac Index Widget — demo</title>
+	<link rel="stylesheet" href="vendor/jsvectormap.min.css">
 	<link rel="stylesheet" href="big-mac-index-widget.css">
 	<style>
 		body { margin: 0; padding: 24px; background: #f3f4f6; font-family: -apple-system, Segoe UI, Roboto, sans-serif; }
@@ -20,13 +21,15 @@
 	<div class="page">
 		<!-- This is exactly what the WordPress shortcode outputs -->
 		<div class="bmi-widget"
-			data-src="https://raw.githubusercontent.com/lazygunman/big-mac-data/master/output-data/big-mac-full-index.csv"
+			data-src="https://docs.google.com/spreadsheets/d/e/2PACX-1vQPU4h8oqb456RAE1D2ZDu5yY7HEVygA4wJyR5VmooeWO5drgYFPb_8HbWXprCYvzGk9xatr7mlQczQ/pub?output=csv"
 			data-currency="USD"
-			data-title="The Big Mac Index"
+			data-title="Big Mac Index by Country"
 			data-rows="0">
 			<div class="bmi-loading">Loading Big Mac Index…</div>
 		</div>
 	</div>
+	<script src="vendor/jsvectormap.min.js"></script>
+	<script src="vendor/world-merc.js"></script>
 	<script src="big-mac-index-widget.js"></script>
 </body>
 </html>

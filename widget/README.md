@@ -4,9 +4,10 @@ A live, mobile-first **Big Mac Index** ranking for WordPress (inspired by
 [worldpopulationreview.com's version](https://worldpopulationreview.com/country-rankings/big-mac-index-by-country)).
 
 The WordPress shortcode outputs **only a container `<div>`**. All the data is
-fetched in the browser from a public CSV — either this repo's raw GitHub file or
-a [published Google Sheet](#using-a-google-sheet-instead). Update the
-sheet/file and **every embed everywhere updates automatically**. No database, no
+fetched in the browser from a public CSV — by default a
+[published Google Sheet](#using-a-google-sheet-instead) (so the data stays public
+even if this GitHub repo is private), or any CSV you point it at. Update the
+sheet and **every embed everywhere updates automatically**. No database, no
 cron, no extra hosting.
 
 ```
@@ -15,10 +16,15 @@ cron, no extra hosting.
 
 ## What it shows
 
-- The most recent date in the data file (currently January 2026, 54 countries).
-- Each country ranked by its Big Mac price in USD, with the local price.
-- The over/under-valuation of the local currency, switchable between
-  **USD, EUR, GBP, JPY and CNY**.
+- A heading with the data year (e.g. **"Big Mac Index by Country 2026"**).
+- **Three summary cards**: the global average price, the most expensive country,
+  and the cheapest.
+- An interactive **world map** (choropleth) shading each country by Big Mac price
+  on a soft green→red scale, with a hover card (country, price, comparison) and
+  zoom buttons.
+- A ranked **table**: each country by Big Mac price in USD, the local price, and
+  a plain-English comparison ("48% more expensive" / "32% cheaper") vs the chosen
+  base country — switchable between **USD, EUR, GBP, JPY and CNY**.
 - Live search, tap-to-sort columns (desktop) and a sort menu (mobile).
 - A responsive layout that collapses into cards on phones, with `≥16px` inputs
   so iOS doesn't zoom on focus, plus an automatic dark-mode palette.
@@ -29,7 +35,8 @@ cron, no extra hosting.
 | ---- | ------- |
 | `big-mac-index-widget.php` | The WordPress plugin (registers the `[big_mac_index]` shortcode). |
 | `big-mac-index-widget.css` | Widget styles (inlined by the plugin). |
-| `big-mac-index-widget.js`  | Widget logic — fetch, parse, render (inlined by the plugin). |
+| `big-mac-index-widget.js`  | Widget logic — fetch, parse, render, map (inlined by the plugin). |
+| `vendor/`                  | Bundled [jsVectorMap](https://github.com/themustafaomar/jsvectormap) library + world-map data that power the map. Inlined by the plugin too, so there's no CDN and it works offline. |
 | `demo.html`                | Standalone preview / non-WordPress embed. |
 
 ## Install (WordPress)
@@ -43,18 +50,19 @@ cron, no extra hosting.
    [big_mac_index]
    ```
 
-The plugin reads the sibling `.css`/`.js` files and prints them inline **once per
-page**, so multiple shortcodes on one page stay lightweight.
+The plugin reads the sibling `.css`/`.js` files (and the bundled `vendor/` map
+library) and prints them inline **once per page**, so multiple shortcodes on one
+page stay lightweight.
 
-> Prefer a single file (e.g. pasting into a Code Snippets plugin)? Keep the
-> three files together in the plugin folder anyway — the PHP loads the CSS/JS
-> from beside itself, so they must live on disk next to `big-mac-index-widget.php`.
+> The PHP loads the CSS/JS and the `vendor/` files from beside itself, so keep
+> the whole `widget/` folder together — `big-mac-index-widget.{php,css,js}` and
+> the `vendor/` directory must all live on disk next to each other.
 
 ## Shortcode options
 
 | attribute  | default | description |
 | ---------- | ------- | ----------- |
-| `src`      | this repo's raw `big-mac-full-index.csv` | Any CSV with the same columns. |
+| `src`      | the project's published Google Sheet (CSV) | Any CSV with the same columns. |
 | `currency` | `USD` | Base currency for the valuation column: `USD`, `EUR`, `GBP`, `JPY`, `CNY`. |
 | `title`    | `The Big Mac Index` | Heading above the widget. Use `title=""` to hide it. |
 | `rows`     | `0` | Limit the number of countries shown (`0` = all). |
@@ -92,9 +100,12 @@ and Google's published CSV both serve with only a short cache.
 - The data source must allow cross-origin requests. Raw GitHub files and
   published Google Sheets both send `Access-Control-Allow-Origin: *`. A plain
   file behind your own server may need a CORS header.
-- Valuation uses the index columns directly: positive means the local currency
-  is **overvalued** against the chosen base currency, negative means
-  **undervalued**.
+- The comparison column is the Big Mac index expressed in plain language:
+  "more expensive" means the local currency is **overvalued** against the chosen
+  base currency, "cheaper" means **undervalued**.
+- **Map:** the world map colours countries by USD price (cheap → green, pricey →
+  red). Hover shows a card on desktop; on touch devices it's tap-to-show. Very
+  small countries are hard to hit on the map but are still in the table.
 - Data and methodology: [The Economist Big Mac index](https://github.com/TheEconomist/big-mac-data).
 
 ## Preview without WordPress

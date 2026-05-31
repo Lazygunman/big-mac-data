@@ -30,11 +30,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 if ( ! function_exists( 'big_mac_index_shortcode' ) ) {
 
 	/**
-	 * Default public data source: the raw CSV in the big-mac-data repository.
-	 * raw.githubusercontent.com serves with a short cache, so edits propagate quickly.
+	 * Default public data source: the big-mac-data sheet published to the web as CSV.
+	 * Published Google Sheets serve with Access-Control-Allow-Origin: * and a short
+	 * cache, so the data can stay public even when the GitHub repo is private.
 	 */
 	function big_mac_index_default_src() {
-		return 'https://raw.githubusercontent.com/lazygunman/big-mac-data/master/output-data/big-mac-full-index.csv';
+		return 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQPU4h8oqb456RAE1D2ZDu5yY7HEVygA4wJyR5VmooeWO5drgYFPb_8HbWXprCYvzGk9xatr7mlQczQ/pub?output=csv';
 	}
 
 	/**
@@ -45,7 +46,7 @@ if ( ! function_exists( 'big_mac_index_shortcode' ) ) {
 			array(
 				'src'      => big_mac_index_default_src(),
 				'currency' => 'USD',
-				'title'    => 'The Big Mac Index',
+				'title'    => 'Big Mac Index by Country',
 				'rows'     => '0',
 			),
 			$atts,
@@ -87,9 +88,21 @@ if ( ! function_exists( 'big_mac_index_shortcode' ) ) {
 	function big_mac_index_assets() {
 		ob_start();
 		// CSS and JS are stored alongside this file so the demo and plugin can share them.
+		// The bundled jsVectorMap library (vendor/) powers the world map; it is inlined
+		// here too so the plugin stays fully self-contained (no CDN, works offline).
+		echo "<style id=\"bmi-vendor-css\">\n";
+		readfile( __DIR__ . '/vendor/jsvectormap.min.css' );
+		echo "\n</style>\n";
 		echo "<style id=\"bmi-css\">\n";
 		readfile( __DIR__ . '/big-mac-index-widget.css' );
 		echo "\n</style>\n";
+		// Library first, then the world-map data (which registers onto it), then our widget.
+		echo "<script id=\"bmi-vendor-js\">\n";
+		readfile( __DIR__ . '/vendor/jsvectormap.min.js' );
+		echo "\n</script>\n";
+		echo "<script id=\"bmi-map-data\">\n";
+		readfile( __DIR__ . '/vendor/world-merc.js' );
+		echo "\n</script>\n";
 		echo "<script id=\"bmi-js\">\n";
 		readfile( __DIR__ . '/big-mac-index-widget.js' );
 		echo "\n</script>\n";
